@@ -6,6 +6,8 @@ const RoleSwitcher = () => {
   // Extract user session info and the logout function from AuthContext.
   const { currentUser, logout } = useAuth();
 
+  if (!import.meta.env.DEV) return null;
+
   // EARLY RETURN:
   // If no user is logged in, there is no reason to show a logout button.
   // Returning `null` means React renders absolutely nothing in the DOM.

@@ -61,6 +61,7 @@ const StudentHome = () => {
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const searchTimeoutRef = React.useRef(null);
+  const searchAbortRef = React.useRef(null);
 
   // Pick Mode states
   const [pickMode, setPickMode] = useState(null); // 'pickup' | 'dropoff'
@@ -161,46 +162,77 @@ const StudentHome = () => {
       newStops[type] = query;
       setStops(newStops);
     }
-    
-    if (!query.trim()) {
+
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+      searchAbortRef.current = null;
+    }
+
+    setGeocodeError('');
+
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) {
       setSearchResults([]);
+      setIsSearching(false);
       return;
     }
+
+    const localResults = CAMPUS_PLACES
+      .filter(place => place.name.toLowerCase().includes(normalized))
+      .map(place => ({ name: place.name, coords: [place.lat, place.lng], isCampus: true }));
+
+    if (localResults.length > 0) {
+      setSearchResults(localResults);
+      setIsSearching(false);
+      return;
+    }
+
+    setSearchResults([]);
     setIsSearching(true);
-    
-    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    
+
     searchTimeoutRef.current = setTimeout(async () => {
-      let results = [];
-      const normalized = query.trim().toLowerCase();
-      
-      CAMPUS_PLACES.forEach(place => {
-        if (place.name.toLowerCase().includes(normalized)) {
-          results.push({ name: place.name, coords: [place.lat, place.lng], isCampus: true });
-        }
-      });
-      
+      let timedOut = false;
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 4000);
+
       try {
         const bbox = `${CAMPUS_CENTER[1]-0.05},${CAMPUS_CENTER[0]-0.05},${CAMPUS_CENTER[1]+0.05},${CAMPUS_CENTER[0]+0.05}`;
-        const response = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=${CAMPUS_CENTER[0]}&lon=${CAMPUS_CENTER[1]}&bbox=${bbox}&lang=en&limit=5`);
+        const response = await fetch(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=${CAMPUS_CENTER[0]}&lon=${CAMPUS_CENTER[1]}&bbox=${bbox}&lang=en&limit=5`,
+          { signal: controller.signal }
+        );
+        if (!response.ok) {
+          throw new Error(`Photon search failed with status ${response.status}`);
+        }
         const data = await response.json();
         if (import.meta.env.DEV) console.log("Photon Search:", data);
-        
+
+        const results = [];
         if (data.features) {
           data.features.forEach(f => {
             const name = f.properties.name || f.properties.street;
             if (name && !results.some(r => r.name === name)) {
-               results.push({ name, coords: [f.geometry.coordinates[1], f.geometry.coordinates[0]], isCampus: false });
+              results.push({ name, coords: [f.geometry.coordinates[1], f.geometry.coordinates[0]], isCampus: false });
             }
           });
         }
-      } catch(err) {
+        setSearchResults(results);
+      } catch (err) {
+        if (err.name === 'AbortError' && !timedOut) return;
         console.error(err);
+        setGeocodeError('Search unavailable. Pick from the list or the map.');
+      } finally {
+        clearTimeout(timeoutId);
+        if (searchAbortRef.current === controller) {
+          setIsSearching(false);
+        }
       }
-      
-      setSearchResults(results);
-      setIsSearching(false);
-    }, 400);
+    }, 500);
   };
 
   const handleSelectResult = (result, type) => {
@@ -406,10 +438,18 @@ const StudentHome = () => {
                </div>
              )}
 
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--canvas-soft)', padding: 'var(--space-md)', borderRadius: 'var(--radius-md)' }}>
-               <span style={{ color: 'var(--body)', fontSize: '14px' }}>OTP Code</span>
-               <strong style={{ fontSize: '24px', letterSpacing: '6px' }}>{activeRide?.otp ?? '1234'}</strong>
-             </div>
+             {(activeRide?.status === 'accepted' || activeRide?.status === 'arrived') && (
+               activeRide?.otp ? (
+                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--canvas-soft)', padding: 'var(--space-md)', borderRadius: 'var(--radius-md)' }}>
+                   <span style={{ color: 'var(--body)', fontSize: '14px' }}>OTP Code</span>
+                   <strong style={{ fontSize: '24px', letterSpacing: '6px' }}>{activeRide.otp}</strong>
+                 </div>
+               ) : (
+                 <div style={{ backgroundColor: 'var(--canvas-soft)', padding: 'var(--space-md)', borderRadius: 'var(--radius-md)' }}>
+                   <span style={{ color: 'var(--body)', fontSize: '14px' }}>Code unavailable. Cancel and request again.</span>
+                 </div>
+               )
+             )}
              
              {activeRide?.stops && activeRide.stops.length > 0 && (
                <div style={{ marginTop: 'var(--space-xs)' }}>
@@ -711,24 +751,24 @@ const StudentHome = () => {
         {/* See Price Button */}
         <div style={{ marginTop: '16px', pointerEvents: 'auto' }}>
           <button 
-            disabled={(!pickup || !dropoff) || (gpsWarning && !customPickupCoords)}
+            disabled={!pickup || !dropoff}
             onClick={() => setShowPriceModal(true)}
             style={{ 
               width: '100%', 
               minHeight: '52px', 
               borderRadius: 'var(--radius-pill)', 
-              backgroundColor: ((pickup && dropoff) && !(gpsWarning && !customPickupCoords)) ? 'var(--ink)' : '#afafaf',
-              color: ((pickup && dropoff) && !(gpsWarning && !customPickupCoords)) ? 'var(--on-dark)' : '#000000',
+              backgroundColor: (pickup && dropoff) ? 'var(--ink)' : '#afafaf',
+              color: (pickup && dropoff) ? 'var(--on-dark)' : '#000000',
               border: 'none',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '16px',
               fontWeight: 'bold',
-              cursor: ((pickup && dropoff) && !(gpsWarning && !customPickupCoords)) ? 'pointer' : 'not-allowed'
+              cursor: (pickup && dropoff) ? 'pointer' : 'not-allowed'
             }}
           >
-            {(gpsWarning && !customPickupCoords) ? 'Confirm pickup on map to continue' : (pickup && dropoff) ? 'See price' : 'Enter a destination to continue'}
+            {(pickup && dropoff) ? 'See price' : 'Enter a destination to continue'}
           </button>
         </div>
       </div>

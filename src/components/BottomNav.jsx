@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useMockData } from '../context/MockDataContext';
-import { Home, Clock, DollarSign, LayoutDashboard, Database, Bell, User, History as HistoryIcon } from 'lucide-react';
+import { Home, Clock, DollarSign, LayoutDashboard, Database, Bell, User, History as HistoryIcon, Users } from 'lucide-react';
 
 const BottomNav = () => {
   const { currentUser } = useMockData();
@@ -52,6 +52,7 @@ const BottomNav = () => {
       {currentUser.role === 'admin' && (
         <>
           <NavItem to="/" icon={LayoutDashboard} label="Dashboard" />
+          <NavItem to="/drivers" icon={Users} label="Drivers" />
           <NavItem to="/records" icon={Database} label="Records" />
           <NavItem to="/alerts" icon={Bell} label="Alerts" />
         </>

@@ -53,13 +53,15 @@ const Profile = () => {
     indexNumber: '',
     vehicleType: '',
     car: '',
-    plate: '',
+    plateNumber: '',
+    licenseNumber: '',
     momoNumber: ''
   });
   
   const [initialData, setInitialData] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [resubmitting, setResubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
   const [errors, setErrors] = useState({});
   const [isIndexUnlocked, setIsIndexUnlocked] = useState(false);
@@ -75,7 +77,8 @@ const Profile = () => {
         indexNumber: currentUser.indexNumber || '',
         vehicleType: currentUser.vehicleType || '',
         car: currentUser.car || '',
-        plate: currentUser.plate || '',
+        plateNumber: currentUser.plateNumber || currentUser.plate || '',
+        licenseNumber: currentUser.licenseNumber || '',
         momoNumber: currentUser.momoNumber || ''
       };
       setFormData(init);
@@ -99,11 +102,18 @@ const Profile = () => {
 
   if (!currentUser) return null;
 
+  const isDriver = currentUser.role === 'driver' || currentUser.role === 'rider';
+
   const validate = () => {
     const newErrors = {};
     if (!formData.name.trim()) newErrors.name = 'Name is required';
     if (formData.phone && !/^\d{9}$/.test(formData.phone.replace(/\D/g, ''))) {
       newErrors.phone = 'Phone must be 9 digits (after +233)';
+    }
+    if (isDriver) {
+      if (!formData.vehicleType.trim()) newErrors.vehicleType = 'Vehicle type is required';
+      if (!formData.plateNumber.trim()) newErrors.plateNumber = 'Plate number is required';
+      if (!formData.licenseNumber.trim()) newErrors.licenseNumber = 'Licence number is required';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -122,12 +132,31 @@ const Profile = () => {
   const handleSave = async () => {
     if (!validate()) return;
     setSaving(true);
-    await updateProfile(formData);
+    const payload = { ...formData };
+    const driverDetailsChanged =
+      formData.vehicleType !== (initialData.vehicleType || '') ||
+      formData.plateNumber !== (initialData.plateNumber || '') ||
+      formData.licenseNumber !== (initialData.licenseNumber || '');
+
+    if (
+      isDriver &&
+      (!currentUser.verificationStatus ||
+        (currentUser.verificationStatus === 'verified' && driverDetailsChanged))
+    ) {
+      payload.verificationStatus = 'pending';
+    }
+    await updateProfile(payload);
     setInitialData(formData);
     setIsIndexUnlocked(false);
     setSaving(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  };
+
+  const handleResubmit = async () => {
+    setResubmitting(true);
+    await updateProfile({ verificationStatus: 'pending' });
+    setResubmitting(false);
   };
 
   const handleClearCache = () => {
@@ -167,19 +196,82 @@ const Profile = () => {
       <h1 style={{ fontSize: '28px', fontWeight: '700', color: 'var(--ink)', margin: 0 }}>Profile</h1>
 
       {/* IDENTITY CARD */}
-      <div style={{ backgroundColor: 'white', border: '1px solid var(--surface-pressed)', borderRadius: '16px', padding: '20px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'var(--ink)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', fontWeight: '700', overflow: 'hidden', flexShrink: 0 }}>
-          {currentUser.photoURL ? <img src={currentUser.photoURL} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--ink)' }}>{currentUser.name || 'Student'}</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ backgroundColor: 'var(--canvas-soft)', color: 'var(--ink)', padding: '2px 8px', borderRadius: '999px', fontSize: '12px', fontWeight: '500', textTransform: 'capitalize' }}>
-              {currentUser.role || 'Student'}
-            </span>
-            <span style={{ fontSize: '14px', color: 'var(--body)' }}>{currentUser.email}</span>
+      <div style={{ backgroundColor: 'white', border: '1px solid var(--surface-pressed)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'var(--ink)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', fontWeight: '700', overflow: 'hidden', flexShrink: 0 }}>
+            {currentUser.photoURL ? <img src={currentUser.photoURL} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--ink)' }}>{currentUser.name || 'Student'}</div>
+              {isDriver && currentUser.verificationStatus && (
+                <span
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    fontSize: '12px',
+                    fontWeight: '600',
+                    textTransform: 'capitalize',
+                    backgroundColor:
+                      currentUser.verificationStatus === 'verified'
+                        ? 'var(--ink)'
+                        : currentUser.verificationStatus === 'rejected'
+                          ? 'var(--status-sos)'
+                          : 'var(--canvas-soft)',
+                    color:
+                      currentUser.verificationStatus === 'verified' || currentUser.verificationStatus === 'rejected'
+                        ? 'var(--on-dark)'
+                        : 'var(--ink)',
+                    border:
+                      currentUser.verificationStatus === 'pending'
+                        ? '1px solid var(--surface-pressed)'
+                        : 'none'
+                  }}
+                >
+                  {currentUser.verificationStatus === 'verified'
+                    ? 'Verified'
+                    : currentUser.verificationStatus === 'rejected'
+                      ? 'Rejected'
+                      : 'Pending'}
+                </span>
+              )}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ backgroundColor: 'var(--canvas-soft)', color: 'var(--ink)', padding: '2px 8px', borderRadius: '999px', fontSize: '12px', fontWeight: '500', textTransform: 'capitalize' }}>
+                {currentUser.role || 'Student'}
+              </span>
+              <span style={{ fontSize: '14px', color: 'var(--body)' }}>{currentUser.email}</span>
+            </div>
           </div>
         </div>
+
+        {isDriver && currentUser.verificationStatus === 'rejected' && (
+          <div style={{ backgroundColor: 'var(--canvas-soft)', border: '1px solid var(--status-sos)', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <p style={{ margin: 0, fontSize: '14px', color: 'var(--ink)' }}>
+              {currentUser.rejectionReason || 'Your driver verification was rejected. Please review your details and resubmit.'}
+            </p>
+            <div>
+              <button
+                type="button"
+                disabled={resubmitting}
+                onClick={handleResubmit}
+                style={{
+                  backgroundColor: 'var(--ink)',
+                  color: 'var(--on-dark)',
+                  border: 'none',
+                  borderRadius: '999px',
+                  padding: '8px 16px',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: resubmitting ? 'not-allowed' : 'pointer',
+                  opacity: resubmitting ? 0.6 : 1
+                }}
+              >
+                {resubmitting ? 'Resubmitting...' : 'Resubmit'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -203,18 +295,57 @@ const Profile = () => {
                 error={errors.indexNumber}
               />
             )}
+            {isDriver && (
+              <>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <label style={{ fontSize: '14px', fontWeight: '500', color: 'var(--ink)' }}>Vehicle type</label>
+                  <div style={{ display: 'flex', alignItems: 'center', backgroundColor: 'var(--canvas-soft)', borderRadius: '8px', padding: '0 16px', minHeight: '52px' }}>
+                    <select
+                      name="vehicleType"
+                      value={formData.vehicleType}
+                      onChange={handleChange}
+                      style={{ flex: 1, backgroundColor: 'transparent', border: 'none', outline: 'none', fontSize: '16px', color: formData.vehicleType ? 'var(--ink)' : 'var(--body)', width: '100%' }}
+                    >
+                      <option value="">Select vehicle type</option>
+                      <option value="Car">Car</option>
+                      <option value="Motorbike">Motorbike</option>
+                      <option value="Tricycle">Tricycle</option>
+                    </select>
+                  </div>
+                  {errors.vehicleType && (
+                    <div style={{ fontSize: '12px', color: 'var(--status-sos)', marginTop: '-4px' }}>
+                      {errors.vehicleType}
+                    </div>
+                  )}
+                </div>
+                <InputGroup
+                  label="Plate number"
+                  name="plateNumber"
+                  placeholder="GR 1234-24"
+                  value={formData.plateNumber}
+                  onChange={handleChange}
+                  error={errors.plateNumber}
+                />
+                <InputGroup
+                  label="Licence number"
+                  name="licenseNumber"
+                  placeholder="DL-123456"
+                  value={formData.licenseNumber}
+                  onChange={handleChange}
+                  error={errors.licenseNumber}
+                />
+              </>
+            )}
           </div>
         </div>
 
         {/* Driver Details */}
-        {(currentUser.role === 'driver' || currentUser.role === 'rider') && (
+        {isDriver && (
           <div>
             <SectionLabel>DRIVER DETAILS</SectionLabel>
             <div style={{ backgroundColor: 'white', border: '1px solid var(--surface-pressed)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <InputGroup label="Mobile Money Number" name="momoNumber" type="tel" inputMode="tel" value={formData.momoNumber} onChange={handleChange} error={errors.momoNumber} />
               <InputGroup label="Vehicle Model" name="car" value={formData.car} onChange={handleChange} error={errors.car} />
-              <InputGroup label="License Plate" name="plate" value={formData.plate} onChange={handleChange} error={errors.plate} />
-              <InputGroup label="Vehicle Type (car/motor)" name="vehicleType" value={formData.vehicleType} onChange={handleChange} error={errors.vehicleType} />
             </div>
           </div>
         )}

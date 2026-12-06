@@ -9,7 +9,7 @@ import { db } from '../firebase';
 // - updateDoc: Updates fields on an existing document in a collection.
 // - doc: References a specific document by its ID.
 // - orderBy: Orders query results by a field.
-import { collection, query, onSnapshot, addDoc, updateDoc, doc, orderBy, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, orderBy, serverTimestamp } from 'firebase/firestore';
 
 // Create the context container for mock/live database transit data.
 const MockDataContext = createContext();
@@ -49,73 +49,140 @@ export const MockDataProvider = ({ children }) => {
   }, []);
 
   // FIRESTORE LIVE SYNCHRONIZATION:
-  // Whenever the currentUser changes (logs in/out), reset and set up fresh listeners to the database.
+  // Whenever the user or their role changes, reset state and set up role-scoped listeners.
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser?.uid || !currentUser?.role) {
+      setRides([]);
+      setActiveRide(null);
+      setAlerts([]);
+      setUsers([]);
+      setEarnings({ today: 0, week: 0 });
+      return;
+    }
 
-    // 1. LISTEN TO RIDES:
-    // Create a live query for the 'rides' collection, sorted by date in descending order.
-    const ridesQuery = query(collection(db, 'rides'), orderBy('date', 'desc'));
-    const unsubscribeRides = onSnapshot(ridesQuery, (snapshot) => {
-      const ridesData = snapshot.docs.map(doc => {
-        const data = doc.data();
-        
-        // MAP COMPATIBILITY CONVERSION:
-        // Cloud Firestore does not support nested arrays of coordinates like [[5.76, 0.08]].
-        // We saved them as objects like [{lat: 5.76, lng: 0.08}]. Here we convert them back
-        // to [lat, lng] arrays so that Leaflet maps can display them properly without errors.
-        if (Array.isArray(data.stopsCoords)) {
-           data.stopsCoords = data.stopsCoords.map(c => c && c.lat !== undefined ? [c.lat, c.lng] : null);
-        }
-        return { id: doc.id, ...data };
-      });
-      setRides(ridesData);
+    const unsubscribes = [];
 
-      // ACTIVE RIDE COMPUTATION:
-      // Search the rides array to find if this user has an ongoing ride (status isn't completed or cancelled).
+    // MAP COMPATIBILITY CONVERSION:
+    // Cloud Firestore does not support nested arrays of coordinates like [[5.76, 0.08]].
+    // Convert saved {lat, lng} objects back to [lat, lng] arrays for Leaflet.
+    const mapRideDoc = (docSnap) => {
+      const data = docSnap.data();
+      if (Array.isArray(data.stopsCoords)) {
+        data.stopsCoords = data.stopsCoords.map(c => c && c.lat !== undefined ? [c.lat, c.lng] : null);
+      }
+      return { id: docSnap.id, ...data };
+    };
+
+    const applyRidesData = (ridesData) => {
+      const sorted = [...ridesData].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      setRides(sorted);
+
       let currentActive = null;
       if (currentUser.role === 'student') {
-        currentActive = ridesData.find(r => r.studentId === currentUser.uid && r.status !== 'completed' && r.status !== 'cancelled');
+        currentActive = sorted.find(r => r.studentId === currentUser.uid && r.status !== 'completed' && r.status !== 'cancelled');
       } else if (currentUser.role === 'driver' || currentUser.role === 'rider') {
-        currentActive = ridesData.find(r => r.driverId === currentUser.uid && r.status !== 'completed' && r.status !== 'cancelled');
-        
-        // DYNAMIC EARNINGS COMPUTATION (For Drivers):
-        // Filter the driver's completed rides and sum the price values.
-        const myCompletedRides = ridesData.filter(r => r.driverId === currentUser.uid && r.status === 'completed');
+        currentActive = sorted.find(r => r.driverId === currentUser.uid && r.status !== 'completed' && r.status !== 'cancelled');
+
+        const myCompletedRides = sorted.filter(r => r.driverId === currentUser.uid && r.status === 'completed');
         const total = myCompletedRides.reduce((sum, ride) => sum + (ride.price || 0), 0);
-        
         setEarnings({ today: total, week: total });
       }
       setActiveRide(currentActive || null);
-    }, (error) => {
-      console.error("Error listening to rides:", error);
-    });
+    };
 
-    // 2. LISTEN TO SOS ALERTS:
-    // Listen to the 'alerts' collection sorted by trigger time.
-    const alertsQuery = query(collection(db, 'alerts'), orderBy('time', 'desc'));
-    const unsubscribeAlerts = onSnapshot(alertsQuery, (snapshot) => {
-      setAlerts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
+    if (currentUser.role === 'student') {
+      setAlerts([]);
+      setUsers([]);
 
-    // 3. LISTEN TO USERS (ADMINS ONLY):
-    // Listen to the entire 'users' collection so the admin can monitor ratings and roles.
-    let unsubscribeUsers = () => {};
-    if (currentUser.role === 'admin') {
+      const studentRidesQuery = query(
+        collection(db, 'rides'),
+        where('studentId', '==', currentUser.uid)
+      );
+      unsubscribes.push(
+        onSnapshot(studentRidesQuery, (snapshot) => {
+          applyRidesData(snapshot.docs.map(mapRideDoc));
+        }, (error) => {
+          console.error("Error listening to student rides:", error);
+        })
+      );
+    } else if (currentUser.role === 'driver' || currentUser.role === 'rider') {
+      setAlerts([]);
+      setUsers([]);
+
+      let requestedRides = [];
+      let driverRides = [];
+
+      const mergeAndApplyDriverRides = () => {
+        const mergedById = new Map();
+        requestedRides.forEach((ride) => mergedById.set(ride.id, ride));
+        driverRides.forEach((ride) => mergedById.set(ride.id, ride));
+        applyRidesData(Array.from(mergedById.values()));
+      };
+
+      const requestedQuery = query(
+        collection(db, 'rides'),
+        where('status', '==', 'requested')
+      );
+      const driverRidesQuery = query(
+        collection(db, 'rides'),
+        where('driverId', '==', currentUser.uid)
+      );
+
+      unsubscribes.push(
+        onSnapshot(requestedQuery, (snapshot) => {
+          requestedRides = snapshot.docs.map(mapRideDoc);
+          mergeAndApplyDriverRides();
+        }, (error) => {
+          console.error("Error listening to requested rides:", error);
+        })
+      );
+
+      unsubscribes.push(
+        onSnapshot(driverRidesQuery, (snapshot) => {
+          driverRides = snapshot.docs.map(mapRideDoc);
+          mergeAndApplyDriverRides();
+        }, (error) => {
+          console.error("Error listening to driver rides:", error);
+        })
+      );
+    } else if (currentUser.role === 'admin') {
+      // 1. All rides
+      const ridesQuery = query(collection(db, 'rides'), orderBy('date', 'desc'));
+      unsubscribes.push(
+        onSnapshot(ridesQuery, (snapshot) => {
+          applyRidesData(snapshot.docs.map(mapRideDoc));
+        }, (error) => {
+          console.error("Error listening to rides:", error);
+        })
+      );
+
+      // 2. All SOS alerts
+      const alertsQuery = query(collection(db, 'alerts'), orderBy('time', 'desc'));
+      unsubscribes.push(
+        onSnapshot(alertsQuery, (snapshot) => {
+          setAlerts(snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() })));
+        }, (error) => {
+          console.error("Error listening to alerts:", error);
+        })
+      );
+
+      // 3. All users
       const usersQuery = query(collection(db, 'users'));
-      unsubscribeUsers = onSnapshot(usersQuery, (snapshot) => {
-        setUsers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      });
+      unsubscribes.push(
+        onSnapshot(usersQuery, (snapshot) => {
+          setUsers(snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() })));
+        }, (error) => {
+          console.error("Error listening to users:", error);
+        })
+      );
     }
 
     // CLEANUP FUNCTION:
-    // Automatically disconnects database listeners when the user logs out or closes the app.
+    // Automatically disconnects database listeners when the user logs out, changes role, or closes the app.
     return () => {
-      unsubscribeRides();
-      unsubscribeAlerts();
-      unsubscribeUsers();
+      unsubscribes.forEach((unsubscribe) => unsubscribe());
     };
-  }, [currentUser]);
+  }, [currentUser?.uid, currentUser?.role]);
 
   // UPDATE PROFILE METHOD:
   // Saves user profile updates (like MOMO number, vehicle model) back to Firestore.

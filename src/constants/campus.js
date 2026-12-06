@@ -2,10 +2,10 @@ export const CAMPUS_CENTER = [5.7694, 0.0840];
 export const SHOW_LOCATION_WARNING = false;
 
 export const CAMPUS_PLACES = [
-  { id: 'library', name: 'Library', lat: 0.0, lng: 0.0 },
-  { id: 'main-gate', name: 'Main gate', lat: 0.0, lng: 0.0 },
-  { id: 'clinic', name: 'Clinic', lat: 0.0, lng: 0.0 },
-  { id: 'cafeteria', name: 'Cafeteria', lat: 0.0, lng: 0.0 },
+  { id: 'library', name: 'Library', lat: 5.768779, lng: 0.083618 },
+  { id: 'main-gate', name: 'Main gate', lat: 5.774780, lng: 0.083074 },
+  { id: 'clinic', name: 'Clinic', lat: 5.772670, lng: 0.083771 },
+  { id: 'cafeteria', name: 'Cafeteria', lat: 5.768528, lng: 0.083726 },
   { id: 'block-a', name: 'Block A', lat: 5.77140, lng: 0.08190 },
   { id: 'block-b', name: 'Block B', lat: 5.77115, lng: 0.08197 },
   { id: 'block-c', name: 'Block C', lat: 5.77085, lng: 0.08204 },
@@ -26,9 +26,9 @@ export const calculateDistance = (lat1, lon1, lat2, lon2) => {
   const R = 6371;
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c; // Distance in km
 };

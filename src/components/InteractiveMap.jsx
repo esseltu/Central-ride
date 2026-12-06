@@ -67,7 +67,7 @@ const getIconForKind = (kind) => {
 
 
 
-const resolveLocation = async (str, defaultLoc) => {
+const resolveLocation = (str, defaultLoc) => {
   if (!str) return null;
   if (str === 'Current Location' || str === 'Selected on Map') return defaultLoc;
 
@@ -76,16 +76,6 @@ const resolveLocation = async (str, defaultLoc) => {
     if (place.name.toLowerCase().replace(/\s+/g, ' ') === normalized) return [place.lat, place.lng];
   }
 
-  try {
-    const response = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(str)}&lat=${CAMPUS_CENTER[0]}&lon=${CAMPUS_CENTER[1]}&limit=1`);
-    const data = await response.json();
-    if (data.features && data.features.length > 0) {
-      const [lon, lat] = data.features[0].geometry.coordinates;
-      return [lat, lon];
-    }
-  } catch (err) {
-    console.error("Geocoding failed for", str, err);
-  }
   return null;
 };
 
@@ -231,40 +221,31 @@ const InteractiveMap = ({ pickupStr, dropoffStr, setEta, setEstimatedPrice, onLo
     let isMounted = true;
 
     const fetchRoute = async () => {
-      if (!pickupStr || !dropoffStr) {
+      const start = pickupCoords || resolveLocation(pickupStr, currentLocation);
+      const end = dropoffCoords || resolveLocation(dropoffStr, currentLocation);
+
+      if (!start || !end) {
         if (isMounted) {
           setRouteCoords(EMPTY_ARRAY);
-          setResolvedStart(pickupCoords || currentLocation);
-          setResolvedEnd(null);
+          setResolvedStart(start || currentLocation);
+          setResolvedEnd(end || null);
           setResolvedStops(EMPTY_ARRAY);
           if (setEta) setEta(null);
-          if (setGeocodeError) setGeocodeError('');
+          if (setIsGeocoding) setIsGeocoding(false);
         }
         return;
       }
 
-      if (setIsGeocoding) setIsGeocoding(true);
-      if (setGeocodeError) setGeocodeError('');
-
-      const start = pickupCoords || await resolveLocation(pickupStr, currentLocation);
-      const end = dropoffCoords || await resolveLocation(dropoffStr, currentLocation);
-      
       const resolvedStopsArray = [];
       for (let i = 0; i < stops.length; i++) {
         const stopStr = stops[i];
         const customCoord = stopsCoords[i];
         if (customCoord) {
-           resolvedStopsArray.push(customCoord);
+          resolvedStopsArray.push(customCoord);
         } else if (stopStr) {
-           const stopCoord = await resolveLocation(stopStr, currentLocation);
-           if (stopCoord) resolvedStopsArray.push(stopCoord);
+          const stopCoord = resolveLocation(stopStr, currentLocation);
+          if (stopCoord) resolvedStopsArray.push(stopCoord);
         }
-      }
-
-      if (isMounted && setIsGeocoding) setIsGeocoding(false);
-
-      if (!start || !end) {
-         if (isMounted && setGeocodeError) setGeocodeError('Location not found. Please try another place.');
       }
 
       if (isMounted) {

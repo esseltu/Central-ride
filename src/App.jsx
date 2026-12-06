@@ -25,6 +25,7 @@ import StudentHistory from './views/student/StudentHistory';
 import DriverHome from './views/driver/DriverHome';
 import DriverEarnings from './views/driver/DriverEarnings';
 import AdminDashboard from './views/admin/AdminDashboard';
+import AdminDrivers from './views/admin/AdminDrivers';
 import AdminRecords from './views/admin/AdminRecords';
 import AdminRatings from './views/admin/AdminRatings';
 import Profile from './components/Profile';
@@ -72,7 +73,7 @@ function App() {
           transform: 'translateX(-50%)',
           width: '90%',
           maxWidth: '400px',
-          backgroundColor: 'rgba(128, 0, 32, 0.85)', /* Burgundy glass */
+          backgroundColor: 'rgba(0, 0, 0, 0.88)',
           backdropFilter: 'blur(12px)',
           WebkitBackdropFilter: 'blur(12px)',
           border: '1px solid rgba(255, 255, 255, 0.2)',
@@ -129,6 +130,7 @@ function App() {
         {userData.role === 'admin' && (
           <Routes>
             <Route path="/" element={<AdminDashboard />} />
+            <Route path="/drivers" element={<AdminDrivers />} />
             <Route path="/records" element={<AdminRecords />} />
             <Route path="/alerts" element={<AdminDashboard />} />
             <Route path="/admin/ratings/:role" element={<AdminRatings />} />

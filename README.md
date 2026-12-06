@@ -1,123 +1,137 @@
-# Central Ride 🚗💨
+# Central Ride
 
-Welcome to the **Central Ride** repository! This is a progressive campus transit web application designed for students, drivers, riders, and administrators to coordinate passenger rides and parcel deliveries in real-time.
+A real-time campus transport web app. Students request rides and parcel deliveries, drivers accept and complete them, and administrators monitor trips, ratings and emergencies. Built as a final year project.
 
-This documentation is tailored specifically for **beginners** to help you understand the codebase architecture, navigate the folder structures, and understand how the application handles data under the hood.
+## Features
 
----
+**Student**
+- Request a ride, parcel delivery or emergency pickup
+- Pick pickup and destination by search, quick campus chips, or a pin on the map
+- See the route, ETA and fare before confirming
+- Track the driver live and share a 4-digit OTP to start the trip
+- SOS button, trip history, ratings
 
-## 🚀 Getting Started
+**Driver**
+- See nearby requests and accept one
+- Navigate to the pickup and see the student's pickup point
+- Verify the OTP to start the trip
+- Earnings dashboard
 
-To run the application locally on your computer, follow these simple steps:
+**Admin**
+- Dashboard with active trips and SOS alerts
+- All transaction records
+- Ratings monitor
 
-1. **Install Dependencies**:
-   Open your terminal inside the root directory (`Central Ride/`) and install all package requirements:
+## Tech stack
+
+All free or open source.
+
+| Area | Tool |
+|---|---|
+| Front end | React, Vite |
+| Auth and database | Firebase Authentication and Cloud Firestore (Spark plan) |
+| Maps | Leaflet (`react-leaflet`) with OpenStreetMap tiles |
+| Routing | OSRM public API |
+| Place search | Photon geocoder |
+| Font | Inter (`@fontsource/inter`) |
+
+## Getting started
+
+1. Install dependencies:
    ```bash
    npm install
    ```
-
-2. **Run the Development Server**:
-   Start the local live server:
+2. Create a Firebase project. Enable Google sign-in and Cloud Firestore, then put your web app config in `src/firebase.js`.
+3. Publish the security rules from `firestore.rules` (Firebase console, Firestore, Rules).
+4. Start the dev server:
    ```bash
    npm run dev
    ```
-   *The terminal will output a local address (usually `http://localhost:5173`). Open this URL in your browser to view the application.*
+5. Open `http://localhost:5173`.
 
----
+To test on a phone on the same Wi-Fi:
+```bash
+npm run dev -- --host
+```
 
-## 🛠️ The Tech Stack
+### Creating an admin
+Admins cannot sign up from the login screen. After signing in once, open the Firebase console, find your document in the `users` collection, and set `role` to `admin`.
 
-Before diving into the code, here is an overview of the core libraries and technologies used in this project:
+### Campus locations
+Edit `src/constants/campus.js` to set the real campus centre and the list of quick places (Library, Main gate, Clinic and so on). Use real coordinates.
 
-*   **React**: A frontend library used for building user interfaces with reusable UI components.
-*   **Vite**: A modern frontend build tool that serves code extremely fast during development.
-*   **Firebase Authentication & Firestore**: Used to authenticate users (using Google Sign-In and email/password) and sync data in real-time.
-*   **Leaflet (`react-leaflet`)**: An open-source interactive mapping library used to display maps, set markers, and draw driving paths.
-*   **OSRM (Open Source Routing Machine)**: A free routing engine API that returns optimal route coordinate arrays between pins.
-*   **Photon API**: A free geocoding lookup service used to search campus location names (like library or clinic) and convert them to latitude and longitude coordinates.
-
----
-
-## 📁 Codebase Navigation Guide
-
-Here is a map of the file structure under the `src/` directory to help you find where different features are implemented:
+## Project structure
 
 ```text
 src/
-├── components/          # Reusable UI widgets and navigation layouts
-│   ├── InteractiveMap.jsx  # Leaflet maps renderer, routing manager, and geocoder
-│   ├── TopNav.jsx          # Header navigation bar (desktop view and user avatars)
-│   ├── BottomNav.jsx       # Bottom tab bar (mobile view tab switching)
-│   ├── Profile.jsx         # Profile settings form & local cache clearing helper
-│   ├── Splash.jsx          # Pulsing onboarding loader animation page
-│   ├── Login.jsx           # Sign-in role-selection and credentials handler
-│   └── RoleSwitcher.jsx    # Developer shortcut button to toggle between roles
-│
-├── context/             # Global State Managers (Context API)
-│   ├── AuthContext.jsx     # Handles user registration, Google Auth, and login sessions
-│   └── MockDataContext.jsx # Subscribes to Firebase Firestore collections in real-time
-│
-├── views/               # Screen views separated by system role
-│   ├── student/
-│   │   ├── StudentHome.jsx      # Student booking engine, pricing modals, and active trip tracking
-│   │   └── StudentHistory.jsx   # Lists past rides requested by the active student
-│   │
-│   ├── driver/
-│   │   ├── DriverHome.jsx       # Driver board matching requests, OTP validation, and navigations
-│   │   └── DriverEarnings.jsx   # Dashboard displaying today's and weekly totals
-│   │
-│   ├── admin/
-│   │   ├── AdminDashboard.jsx   # Active counts, SOS emergency monitor, and rating switches
-│   │   ├── AdminRatings.jsx     # Lists ratings by role with search filter and progress bars
-│   │   └── AdminRecords.jsx     # Master database viewer listing all system transactions
-│   
-├── firebase.js          # Configures connections and credentials to Google Firebase services
-├── index.css            # Global stylesheet containing responsive layouts and design tokens
-├── main.jsx             # React entry file rendering routes wrapped by Context Providers
-└── App.jsx              # Core application router mounting role-based interfaces
+├── components/
+│   ├── InteractiveMap.jsx   # Map, markers, routing and geocoding
+│   ├── BottomNav.jsx        # Floating bottom navigation
+│   ├── Login.jsx            # Google sign-in and role selection
+│   ├── Profile.jsx          # Profile form, logout, clear cache
+│   ├── Splash.jsx           # Loading screen
+│   ├── ErrorBoundary.jsx    # Shows a message instead of a blank page
+│   └── RoleSwitcher.jsx     # Dev-only role switcher (hidden in production)
+├── constants/
+│   └── campus.js            # Campus centre and quick places
+├── context/
+│   ├── AuthContext.jsx      # Sign-in session and user document
+│   └── RideContext.jsx      # Real-time Firestore listeners and ride actions
+├── views/
+│   ├── student/             # StudentHome, StudentHistory
+│   ├── driver/              # DriverHome, DriverEarnings
+│   └── admin/               # AdminDashboard, AdminRatings, AdminRecords
+├── firebase.js              # Firebase configuration
+├── index.css                # Design tokens and global styles
+├── main.jsx                 # Entry point
+└── App.jsx                  # Routes by role
 ```
 
----
+## How a ride works
 
-## 🔄 How Data Flows (A Beginner's walkthrough)
+```text
+requested -> accepted -> arrived -> in_progress -> driver_rating -> payment_pending -> student_rating -> completed
+                                                                      (cancelled at any point before in_progress)
+```
 
-To understand how the app functions, let's trace how a ride progresses step-by-step:
+1. **Request:** the student picks a pickup and destination. The app geocodes with Photon, routes with OSRM, calculates the fare, and creates a ride document with `status: requested`.
+2. **Accept:** drivers listening to `requested` rides accept one. The ride gets the driver's ID and a 4-digit OTP.
+3. **Pickup:** the driver taps "Arrived at pickup". While the ride is accepted or arrived, the student's location is shared with the driver.
+4. **Start:** the student gives the OTP. The driver enters it and the ride becomes `in_progress`.
+5. **Payment:** the driver taps "Complete". The student pays the driver by Mobile Money outside the app and confirms "I have paid".
+6. **Rating:** both users rate each other and the ride is `completed`.
 
-### 1. The Context Layer (`src/context/`)
-All application data lives in global context files so that any screen can access it without passing props down manually:
-*   **`AuthContext.jsx`** listens to Firebase Auth. If a user logs in, it fetches their user document from Firestore's `users` collection.
-*   **`MockDataContext.jsx`** establishes active listeners (via Firestore's `onSnapshot`) to `rides`, `alerts`, and `users` collections. Whenever a user edits a database value, the context immediately notifies all mounted React views.
+## Design
 
-### 2. Requesting a Ride (`src/views/student/StudentHome.jsx`)
-*   The student enters a pickup and destination address (or clicks on the map).
-*   `InteractiveMap.jsx` geocodes the text inputs using the **Photon API** to get `[lat, lng]`, calls the **OSRM API** to find coordinates along streets, and returns an ETA and calculated pricing.
-*   When the student clicks "Find Ride", `requestRide()` runs in `MockDataContext.jsx`, creating a document in Firestore with `status: 'requested'`.
+Black and white, mobile first, Inter font. Buttons and chips are pills, cards use a 16px radius. Colours, radii and shadows are CSS variables in `src/index.css`. See `DESIGN.md` for the full rules.
 
-### 3. Accepting a Request (`src/views/driver/DriverHome.jsx`)
-*   Drivers see the request pop up in their request board because they are listening to the `rides` collection where `status === 'requested'`.
-*   A driver clicks "Accept", updating the status to `accepted` and assigning their user ID to the ride.
-*   The student's view instantly updates to show the driver's name, vehicle details, and a 4-digit verification **OTP code**.
+## Security
 
-### 4. Navigating and Confirming
-*   The driver drives to the student, clicks "Arrived at Pickup", changing the status to `arrived`.
-*   Once the student enters the vehicle, the driver asks for the OTP. Entering the correct OTP triggers `startRide()`, updating status to `in_progress` and opening a deep link to **Google Maps** navigation on the driver's device.
+Firestore rules in `firestore.rules` are role based:
+- Users can read and edit only their own profile and cannot change their own role.
+- Students create rides and can cancel their own.
+- Drivers can read open requests and update rides assigned to them.
+- Admins can read everything.
 
-### 5. Finalizing Payment and Feedback
-*   When the driver clicks "Complete", status changes to `payment_pending`.
-*   The student is prompted to send Mobile Money (MoMo) to the driver's phone number and click "I have paid", changing status to `student_rating`.
-*   Both users rate each other out of 5 stars, updating their respective averages in the `users` Firestore collection, and the ride completes!
+## Known limitations
 
----
+- **Payment is manual.** The Mobile Money step is a confirmation, not a payment integration.
+- **The OTP is stored in the ride document**, so the assigned driver's app can read it. Hiding it properly needs server-side code (Cloud Functions), which needs a paid Firebase plan. Listed as future work.
+- **Public OSRM, Photon and OpenStreetMap servers are rate limited.** Fine for a demo, not for heavy traffic.
+- **Location accuracy depends on the device.** Phones with GPS are far more accurate than laptops.
+- **Free Firebase plan limits reads and writes**, so live location updates are throttled.
 
-## 💡 Tips for Coding & Extending features
+## Future work
 
-As a beginner, here are some important patterns to keep in mind when modifying files:
+- Automated Mobile Money payments
+- Push notifications
+- Server-side OTP verification
+- Driver verification and vehicle records
+- Offline support
 
-*   **React Hooks**: You will see standard hooks like `useState` (for tracking temporary UI state like input fields) and `useEffect` (for triggering side effects like network queries).
-*   **Dynamic Class Names**: Component states often control styling. You will frequently find class names formatted dynamically:
-    ```javascript
-    className={`text-body-sm-strong ${ride.status === 'cancelled' ? 'text-danger' : 'text-success'}`}
-    ```
-*   **Map Coordinate Transformations**: Cloud Firestore does not support nested arrays of coordinates (like `[[lat, lng]]`). Therefore, routes are saved in Firestore as an array of objects `[{lat: X, lng: Y}]` and transformed into array shapes within `MockDataContext.jsx` so Leaflet can render them.
+## Troubleshooting
 
-If you ever run into a cached version of the website when testing on mobile devices, go to the **Profile settings page** and click the red **FIX APP / CLEAR CACHE** button to force clean code updates!
+- **Blank page:** open the browser console (F12) and read the error. The error boundary should show a message instead of a blank page.
+- **Old version showing on a phone:** Profile, then Danger zone, then "Clear cache and fix app".
+- **Permission denied errors:** check the security rules and that your user document has the right `role`.
+- **Map shows the wrong place:** check `CAMPUS_CENTER` in `src/constants/campus.js` and test on a real phone.

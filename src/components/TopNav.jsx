@@ -69,11 +69,14 @@ const TopNav = () => {
             </>
           )}
 
-          {/* 3. Admin links (Dashboard and Records) */}
+          {/* 3. Admin links (Dashboard, Drivers, and Records) */}
           {activeUser.role === 'admin' && (
             <>
               <button className="btn" style={{ fontWeight: location.pathname === '/' ? 'bold' : 'normal', backgroundColor: 'transparent' }} onClick={() => navigate('/')}>
                 <Activity size={18} /> Dashboard
+              </button>
+              <button className="btn" style={{ fontWeight: location.pathname === '/drivers' ? 'bold' : 'normal', backgroundColor: 'transparent' }} onClick={() => navigate('/drivers')}>
+                <Car size={18} /> Drivers
               </button>
               <button className="btn" style={{ fontWeight: location.pathname === '/records' ? 'bold' : 'normal', backgroundColor: 'transparent' }} onClick={() => navigate('/records')}>
                 <Clock size={18} /> Records
@@ -90,9 +93,30 @@ const TopNav = () => {
         </button>
 
         {/* Clicking the avatar navigates to the Profile settings view */}
-        <button className="btn-icon" onClick={() => navigate('/profile')} style={{ cursor: 'pointer' }}>
-          {/* DiceBear API dynamically generates SVG avatar initials based on the user's name/email */}
-          <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${activeUser.name || activeUser.email}`} alt="Avatar" style={{ width: '100%', height: '100%', borderRadius: '50%' }} />
+        <button
+          className="btn-icon"
+          onClick={() => navigate('/profile')}
+          aria-label="Profile"
+          style={{
+            cursor: 'pointer',
+            backgroundColor: 'var(--ink)',
+            color: 'var(--on-dark)',
+            borderRadius: '50%',
+            fontWeight: 700,
+            fontSize: '14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            border: 'none'
+          }}
+        >
+          {(activeUser.name || activeUser.email || 'U')
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map(part => part[0].toUpperCase())
+            .join('')}
         </button>
       </div>
     </div>

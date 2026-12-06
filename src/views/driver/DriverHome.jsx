@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMockData } from '../../context/MockDataContext';
+import { db } from '../../firebase';
+import { doc, updateDoc } from 'firebase/firestore';
 import { Star } from 'lucide-react';
 import InteractiveMap from '../../components/InteractiveMap';
+import { Link } from 'react-router-dom';
 
 // DriverHome component: The core dashboard for drivers/riders to accept requests, verify passengers, and navigate.
 const DriverHome = () => {
@@ -18,6 +21,23 @@ const DriverHome = () => {
   const [useTestLocation, setUseTestLocation] = useState(import.meta.env.DEV);
   const [driverEta, setDriverEta] = useState(null);
   const [driverDistance, setDriverDistance] = useState(null);
+
+  useEffect(() => {
+    if (!currentUser?.uid || currentUser?.verificationStatus !== 'verified') return;
+
+    const updateLastSeen = () => {
+      updateDoc(doc(db, 'users', currentUser.uid), {
+        lastSeen: Date.now()
+      }).catch((err) => {
+        console.error('Failed to update lastSeen:', err);
+      });
+    };
+
+    updateLastSeen();
+    const intervalId = setInterval(updateLastSeen, 60000);
+
+    return () => clearInterval(intervalId);
+  }, [currentUser?.uid, currentUser?.verificationStatus]);
   
   // ACTIVE RIDE CONTEXT VIEW:
   // If this driver is currently conducting an accepted/in-progress ride, show the navigation dashboard.
@@ -294,33 +314,159 @@ const DriverHome = () => {
     return 0;
   });
 
+  if (currentUser?.verificationStatus !== 'verified') {
+    const status = currentUser?.verificationStatus;
+    const isRejected = status === 'rejected';
+    const isPending = status === 'pending';
+
+    return (
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'var(--canvas)',
+          padding: 'var(--space-xl)',
+          minHeight: 'calc(100dvh - var(--nav-height))',
+          boxSizing: 'border-box'
+        }}
+      >
+        <div
+          className="card-soft flex-col gap-md"
+          style={{
+            width: '100%',
+            maxWidth: '400px',
+            padding: 'var(--space-2xl)',
+            borderRadius: 'var(--radius-xl)',
+            border: '1px solid var(--surface-pressed)',
+            backgroundColor: 'var(--canvas-soft)',
+            textAlign: 'center',
+            alignItems: 'center'
+          }}
+        >
+          <h1 className="text-display-sm" style={{ color: 'var(--ink)' }}>
+            {isPending
+              ? 'Verification pending'
+              : isRejected
+                ? 'Verification rejected'
+                : 'Complete your profile'}
+          </h1>
+
+          <p className="text-body-md" style={{ color: isRejected ? 'var(--ink)' : 'var(--body)', margin: 0 }}>
+            {isPending
+              ? 'Your account is waiting for admin verification.'
+              : isRejected
+                ? currentUser?.rejectionReason || 'Your driver verification was rejected.'
+                : 'Add your vehicle details in Profile.'}
+          </p>
+
+          {!isPending && (
+            <Link
+              to="/profile"
+              className="btn btn-primary"
+              style={{
+                backgroundColor: 'var(--ink)',
+                color: 'var(--on-dark)',
+                borderRadius: 'var(--radius-pill)',
+                textDecoration: 'none',
+                marginTop: 'var(--space-xs)'
+              }}
+            >
+              Go to Profile
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="split-layout">
-      {/* Map on Right */}
-      <div className="split-main">
+    <div className="split-layout driver-split-layout">
+      <style>{`
+        @media (min-width: 768px) {
+          .driver-split-layout {
+            position: fixed;
+            top: 64px;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: calc(100vh - 64px);
+            height: calc(100dvh - 64px);
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            overflow: hidden;
+          }
+          .driver-split-main {
+            position: relative;
+            top: auto;
+            left: auto;
+            right: auto;
+            bottom: auto;
+            height: 100%;
+            min-width: 0;
+          }
+          .driver-split-main .mock-map {
+            height: 100%;
+          }
+          .driver-split-sidebar {
+            position: relative;
+            top: auto;
+            left: auto;
+            transform: none;
+            width: 400px;
+            max-width: 400px;
+            height: 100%;
+            max-height: 100%;
+            overflow-y: auto;
+            background-color: var(--canvas);
+            border-left: 1px solid var(--surface-pressed);
+          }
+          .driver-split-panel {
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            max-height: none !important;
+            min-height: 100%;
+            box-sizing: border-box;
+          }
+        }
+      `}</style>
+
+      {/* Map on Left */}
+      <div className="split-main driver-split-main">
         <div className="mock-map" style={{ position: 'relative' }}>
            <InteractiveMap useTestLocation={useTestLocation} bottomPadding={84} />
-           <div style={{ position: 'absolute', top: '24px', left: '50%', transform: 'translateX(-50%)', backgroundColor: 'var(--canvas)', color: 'var(--ink)', padding: '6px 12px', borderRadius: '16px', fontSize: '14px', zIndex: 1000, pointerEvents: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.2)', fontWeight: 'bold' }}>
-              Waiting for Requests...
+           <div style={{ position: 'absolute', top: '24px', left: '50%', transform: 'translateX(-50%)', backgroundColor: 'var(--canvas)', color: 'var(--ink)', padding: '6px 12px', borderRadius: '16px', fontSize: '14px', zIndex: 1000, pointerEvents: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.2)', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+              {requestedRides.length === 1
+                ? '1 request nearby'
+                : requestedRides.length > 1
+                  ? `${requestedRides.length} requests nearby`
+                  : 'Waiting for Requests...'}
            </div>
         </div>
       </div>
       
       {/* Sidebar showing matching pending requests */}
-      <div className="split-sidebar mobile-pull-up">
-        <div style={{
-          backgroundColor: 'white',
-          borderRadius: '16px 16px 0 0',
-          padding: 'var(--space-xl)',
-          boxShadow: '0 -4px 16px rgba(0,0,0,0.16)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-md)',
-          maxHeight: '60dvh',
-          overflowY: 'auto'
-        }}>
+      <div className="split-sidebar mobile-pull-up driver-split-sidebar">
+        <div
+          className="driver-split-panel"
+          style={{
+            backgroundColor: 'white',
+            borderRadius: '16px 16px 0 0',
+            paddingTop: 'var(--space-xl)',
+            paddingLeft: 'var(--space-xl)',
+            paddingRight: 'var(--space-xl)',
+            paddingBottom: 'var(--space-xl)',
+            boxShadow: '0 -4px 16px rgba(0,0,0,0.16)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--space-md)',
+            maxHeight: '60dvh',
+            overflowY: 'auto'
+          }}
+        >
           <h1 className="text-display-lg" style={{ marginBottom: 'var(--space-sm)' }}>Requests</h1>
-          
+
           <div className="flex-col gap-md">
             {requestedRides.length === 0 ? (
               <p className="text-body-md text-center" style={{ marginTop: 'var(--space-3xl)', color: 'var(--body)' }}>Searching for requests...</p>
